@@ -1,8 +1,7 @@
 name: pull anchors
 
-# Pull, never push. AnyHook has no credentials for this repo — this workflow
-# fetches the public endpoint and commits what it sees. An anchor AnyHook cannot
-# write is worth more than one it can.
+# Pull, never push. AnyHook's servers have no credentials for this repo: this
+# workflow fetches the public endpoint and commits what it sees.
 on:
   schedule:
     - cron: "30 1 * * *" # after AnyHook's 00:10 UTC seal
@@ -18,8 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }} # a re-run starts from the newest commit, not from the old one
 
       - name: Fetch anchors
+        shell: bash # with pipefail, so that a failed curl fails this step
         run: |
           mkdir -p anchors
           curl -fsS https://anyhook.net/api/v1/anchors \

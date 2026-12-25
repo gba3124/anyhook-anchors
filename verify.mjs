@@ -30,6 +30,7 @@ function seal(prev, day, roots) {
 /** What is wrong with a day, in words. An empty list is a day that matches. */
 async function problems(day) {
   const response = await fetch(`${API}?day=${day}`, { headers: { "user-agent": "anyhook-anchors-verify" } });
+  if (response.status === 404) return { wrong: ["the API no longer has this day"] };
   if (!response.ok) throw new Error(`${API}?day=${day} answered HTTP ${response.status}`);
   const live = await response.json();
   const file = read(day);
@@ -44,21 +45,21 @@ async function problems(day) {
   return { wrong, line: `${file.event_count} events, ${before ? `follows ${before}` : "the first seal"}` };
 }
 
-/** Every day from the first file to yesterday (UTC) that has no file. */
-function missing() {
+/** Every day since the first file that has no file, up to the day it was `hours` ago (UTC). */
+function missing(hours) {
   const found = [];
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const last = new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 10);
   for (let t = Date.parse(days[0]); ; t += 86_400_000) {
     const day = new Date(t).toISOString().slice(0, 10);
-    if (day > yesterday) return found;
+    if (day > last) return found;
     if (!days.includes(day) && !NEVER_SEALED.includes(day)) found.push(day);
   }
 }
 
 async function main([arg]) {
   if (arg === "--missing") {
-    const none = missing();
-    console.log(none.length ? `missing: ${none.join(", ")}` : `a file for every day from ${days[0]} to yesterday, except ${NEVER_SEALED.join(", ")} (never sealed)`);
+    const none = missing(25); // the API lists a day from 01:00 UTC the day after
+    console.log(none.length ? `missing: ${none.join(", ")}` : `a file for every day from ${days[0]} that is due, except ${NEVER_SEALED.join(", ")} (never sealed)`);
     return none.length === 0;
   }
   if (arg !== "--all" && !/^\d{4}-\d{2}-\d{2}$/.test(arg ?? "")) {
@@ -83,7 +84,7 @@ async function main([arg]) {
   }
   if (arg === "--all") {
     console.log(`${good} of ${asked.length} days match`);
-    const none = missing();
+    const none = missing(48); // the copy is made once a day, at any hour
     if (none.length) console.log(`missing: ${none.join(", ")}`);
     return good === asked.length && none.length === 0;
   }
