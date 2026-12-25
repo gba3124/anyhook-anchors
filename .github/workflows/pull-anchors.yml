@@ -10,12 +10,14 @@ on:
 
 permissions:
   contents: write
+  id-token: write # the short-lived certificate an attestation is signed with
+  attestations: write # storing it
 
 jobs:
   pull:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Fetch anchors
         run: |
@@ -39,6 +41,23 @@ jobs:
             exit 1
           fi
 
+      - name: List new files
+        id: new
+        run: |
+          {
+            echo "files<<EOF"
+            git ls-files --others --exclude-standard -- anchors/
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sign each new file
+        # Before the commit: if signing fails nothing is committed, and the next
+        # run fetches the same days and signs them then.
+        if: steps.new.outputs.files != ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.new.outputs.files }}
+
       - name: Commit
         run: |
           git config user.name "anchor-bot"
@@ -46,3 +65,11 @@ jobs:
           git add anchors/
           git diff --cached --quiet || git commit -m "anchors $(date -u +%F)"
           git push
+
+      - name: Fail when a day is missing
+        # Last, so that the days which did arrive are committed first.
+        run: |
+          if ! node verify.mjs --missing; then
+            echo "::error::a day has no seal"
+            exit 1
+          fi
